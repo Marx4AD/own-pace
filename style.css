@@ -1,0 +1,94 @@
+/* Her page: a desk lamp, not a dashboard. Every colour here is a token from shared/base.css. */
+
+html { scroll-padding: 6rem 0 5rem; }
+.app { padding-top: calc(var(--space) + env(safe-area-inset-top)); }
+.top h1 { font-weight: 600; }
+.intro { margin-top: 8px; color: var(--muted); }
+.panel { margin-top: 24px; }
+
+.btn { min-width: var(--tap); }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.link { display: inline-flex; align-items: center; min-height: var(--tap); }
+.tabs button { text-wrap: balance; }
+
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-weight: 600; }
+.hint { margin-top: 2px; }
+.steps { display: grid; gap: 8px; }
+.plain-list { display: grid; gap: 4px; padding: 0; list-style: none; }
+.card.plain-list { gap: 8px; padding: var(--space); }
+.nowrap, .num { white-space: nowrap; }
+
+/* Things she can pick: a square for "any of these", a circle for "one of these". */
+.rule-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; }
+.pick-mark { position: relative; flex: none; width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 8px; }
+.pick-mark--dot { border-radius: 50%; }
+.pick[aria-pressed="true"] .pick-mark { border-color: var(--accent); background: var(--accent); }
+.pick[aria-pressed="true"] .pick-mark--box::after {
+  content: ""; position: absolute; left: 6px; top: 1px; width: 6px; height: 12px;
+  border: solid var(--accent-ink); border-width: 0 3px 3px 0; transform: rotate(45deg);
+}
+.pick[aria-pressed="true"] .pick-mark--dot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent-ink); }
+.pick.is-full { color: var(--muted); }
+.slot { display: grid; gap: 8px; margin: 8px 0 4px; padding-left: 14px; }
+.note { color: var(--warm); }
+.note:not(:empty) { margin-top: 12px; }
+
+/* The card she may send. Its text is the copied text, so each line is a block and the
+   bullet is a real character that hangs. */
+.paper {
+  padding: 20px; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: var(--radius);
+  background: var(--surface); font-size: 1.1rem; line-height: 1.8; -webkit-user-select: text; user-select: text;
+}
+.paper.is-empty { color: var(--muted); }
+.line { display: block; }
+.line--item { padding-left: 1em; text-indent: -1em; }
+.line--head { color: var(--muted); font-weight: 600; }
+.line--foot { color: var(--muted); }
+.line--gap { height: 0.9em; }
+
+/* Tonight */
+.lamp {
+  padding: 20px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius);
+  background: var(--surface); font-size: 1.3rem; line-height: 1.5;
+}
+.lamp .num { color: var(--accent); font-size: 1.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lamp[data-state="daytime"], .lamp[data-state="choose"] { color: var(--muted); font-size: 1.1rem; }
+
+/* 40 points */
+.total-bar { position: sticky; top: 8px; z-index: 5; }
+.total { font-size: 1.15rem; }
+.total[data-state="blank"] { color: var(--muted); }
+.total .num { color: var(--accent); font-size: 1.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.num-row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.num-row--bare { grid-template-columns: minmax(0, 1fr) auto; }
+details > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap); list-style: none; font-weight: 600; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: ""; width: 8px; height: 8px; margin-left: auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+details[open] > summary::after { transform: rotate(-135deg); }
+
+/* Schools */
+.school-list { display: grid; gap: 12px; padding: 0; list-style: none; }
+.school { display: grid; gap: 8px; }
+.school-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+
+/* Support: a sheet from the bottom, with the page dimmed behind it. */
+.support {
+  width: 100%; max-width: 34rem; max-height: 92%; margin: auto auto 0; padding: 0; border: 0;
+  border-radius: var(--radius) var(--radius) 0 0; background: var(--bg); color: var(--ink); overflow: auto;
+}
+.support::backdrop { background: var(--sunken); opacity: 0.85; }
+.support-body { display: grid; gap: 16px; padding: var(--space) var(--space) calc(var(--space) + env(safe-area-inset-bottom)); }
+.support-bar { justify-content: flex-end; }
+.support-lead { font-size: 1.2rem; line-height: 1.5; }
+/* A number inside a sentence stays as written. The padding makes it big enough to hit, and the negative margin
+   takes it back so the sentence does not open up around the number. */
+a.phone { padding: 16px 12px; margin: 0 -12px; font-weight: 600; white-space: nowrap; }
+.help { display: grid; gap: 12px; padding: 0; list-style: none; }
+.help-item { display: grid; gap: 8px; }
+.help-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.help-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.help-row strong { min-width: 0; }

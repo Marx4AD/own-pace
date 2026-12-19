@@ -1,0 +1,84 @@
+/* base.css supplies the tokens and components; this file only lays out what the parent page needs and adds no colours. */
+
+.panel { margin-top: var(--space); }
+.top { flex-wrap: wrap; }
+.top h1 { min-width: 0; }
+.plain { list-style: none; padding: 0; }
+.plain > * + * { margin-top: 12px; }
+:where(h2, h3) { overflow-wrap: anywhere; }
+.row > h2 { min-width: 0; }
+
+.btn--text { min-width: var(--tap); }
+.btn--block { width: 100%; }
+a.btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+
+.label { color: var(--muted); font-weight: 600; }
+.fact { font-size: 1.1rem; }
+/* A tab name that has to wrap breaks in even halves, never a lone character on the second line. */
+.tabs button { text-wrap: balance; }
+.facts > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.saved { color: var(--accent); font-weight: 600; }
+.say { padding-left: 12px; border-left: 4px solid var(--accent); }
+.avoid { padding-left: 12px; border-left: 4px solid var(--warm); }
+[tabindex="-1"]:focus { outline: none; }
+.card { scroll-margin-top: 8px; scroll-margin-bottom: 72px; }
+
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.group-block + .group-block { padding-top: 20px; border-top: 1px solid var(--line); }
+.group-block > h3, .group-block > div > h3 { font-size: 1.15rem; }
+legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.group > p { margin-bottom: 8px; }
+.year-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 12px; }
+.with-unit { display: flex; align-items: center; gap: 8px; }
+/* base.css gives inputs width:100%, which lets them shrink in a flex row; setting width:auto here would stop that. */
+.with-unit input { min-width: 0; flex: 1 1 0; }
+.with-unit > :not(input) { flex: none; white-space: nowrap; }
+::placeholder { color: var(--muted); opacity: 1; }
+
+/* Forty-point total stays in view while the fields below it change */
+.sticky { position: sticky; top: 8px; z-index: 5; }
+.total { font-size: 1.35rem; font-weight: 700; }
+.steps { padding-left: 1.4em; }
+.steps > * + * { margin-top: 8px; }
+.message { margin-bottom: 0; padding: 12px var(--space); background: var(--sunken); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+
+/* Sleep bars: height is the answer, the dashed line is the target, a dotted stub is a week with no record */
+.chart { position: relative; height: 7.5rem; }
+.bars { height: 100%; margin: 0; padding: 0; list-style: none; display: flex; align-items: flex-end; gap: 6px; }
+.bars > li { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.bar { display: block; width: 100%; background: var(--accent); border-radius: 6px 6px 0 0; }
+.bars > li[data-state="gap"]::after { content: ""; display: block; width: 100%; border-top: 3px dotted var(--muted); }
+.target-line { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--ink); pointer-events: none; }
+.axis { display: flex; justify-content: space-between; gap: 8px; padding-top: 4px; border-top: 2px solid var(--line); color: var(--muted); }
+
+.sit { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.sit > summary { min-height: var(--tap); padding: 10px var(--space); font-weight: 600; cursor: pointer; }
+.sit[open] > summary { border-bottom: 1px solid var(--line); }
+.sit-body { padding: var(--space); }
+
+[data-band][aria-current="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* Timeline: every kind of date is drawn differently, so a guess never looks like an announcement */
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows > li { padding: 12px 0; border-top: 1px solid var(--line); }
+.rows > li > * + * { margin-top: 4px; }
+.rows > li.is-now { padding-inline: 12px; background: var(--accent-soft); border-top-color: transparent; border-radius: 10px; }
+.ms { padding-left: 12px; border-left: 4px solid var(--accent); }
+.ms[data-certainty="tentative"] { border-left-style: dashed; }
+.ms[data-certainty="estimate"] { border-left-style: dotted; border-left-color: var(--warm); }
+.ms[data-certainty="plan"] { border-left-color: var(--line); background: var(--sunken); border-radius: 0 10px 10px 0; padding-block: 12px; }
+.tag--official { border-color: var(--accent); color: var(--accent); }
+.tag--tentative { border-color: var(--accent); border-style: dashed; color: var(--accent); }
+.tag--estimate { border-color: var(--warm); color: var(--warm); }
+.tag--plan { background: var(--sunken); }
+
+.src { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: var(--tap); }
+.src a, .source a { display: inline-flex; align-items: center; min-height: var(--tap); }
+/* A cited source: quiet, one step smaller than the text it backs up (still above 16px). */
+.source { color: var(--muted); font-size: 0.95rem; }
+.source a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+details.card > summary { min-height: var(--tap); padding: 10px 0; font-weight: 600; cursor: pointer; }
+
+.sheet { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); padding: 0; overflow-y: auto; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
+.sheet::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.sheet-body { padding: var(--space); }
