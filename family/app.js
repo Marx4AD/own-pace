@@ -7,8 +7,17 @@
   const S = window.OP_SCORE;
   const SCH = window.OP_SCHOOLS;
   const CK = window.OP_CHECKIN;
+  const Y = window.OP_SYNC;
 
   const KEY = 'ownpace.family.v1';
+  const SYNC_KEY = 'ownpace.family.sync.v1';
+  // '' until the parents have set up their own server: then nothing here sends a request or reads the sync key.
+  const SYNC_URL = window.OP_SYNC_URL || '';
+  const DEVICE_ID = /^[A-Za-z0-9_-]{22}$/;
+  const NOTICES = ['stopped', 'stoppedByOther'];
+  const RETRY_LATER = ['network', 'busy', 'server', 'bad_response'];
+  const NO_ROOM = ['full', 'too_big'];
+  const STALE_AFTER = 60000;
   const PREFIX = 'OP1.';
   const TABS = ['week', 'talk', 'forty', 'goals', 'timeline'];
   const YEARS = ['g7', 'g8', 'g9'];
@@ -39,6 +48,8 @@
   }
   const addDays = (iso, n) => { const d = parseDay(iso); return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); };
   const weekRange = week => dates(week, addDays(week, 6));
+  // Stamps decide which phone's edit wins. Anything but a positive number means "never", so old records keep their shape.
+  const stampOf = v => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 
   const cleanNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100000 ? v : null);
   const cleanYears = o => Object.fromEntries(YEARS.map(y => [y, cleanNum(isObj(o) ? o[y] : null)]));
@@ -70,6 +81,7 @@
     }
     if (!Array.isArray(raw.signs) || raw.signs.some(s => !CK.OPTIONS.signs.includes(s))) return null;
     entry.signs = CK.OPTIONS.signs.filter(s => raw.signs.includes(s));
+    if (stampOf(raw.updatedAt)) entry.updatedAt = raw.updatedAt;
     return entry;
   }
 
@@ -82,14 +94,30 @@
 
   function sanitize(raw) {
     if (!isObj(raw) || raw.v !== 1) raw = {};
-    return {
+    const clean = {
       v: 1,
       entries: mergeEntries((Array.isArray(raw.entries) ? raw.entries : []).map(cleanEntry).filter(Boolean)),
       forty: cleanForty(raw.forty),
       school: typeof raw.school === 'string' && SCH.list.some(s => s.id === raw.school) ? raw.school : null,
       tipDone: raw.tipDone === true,
     };
+    for (const key of ['fortyAt', 'schoolAt']) if (stampOf(raw[key])) clean[key] = raw[key];
+    return clean;
   }
+
+  const BLANK_FORTY = JSON.stringify(cleanForty(null));
+  // What the other phone gets: no tipDone, and no form or school that nobody ever touched. Nothing was stamped before
+  // sync existed, and in a tie the JSON text decides, where null sorts above digits, so a fresh phone's defaults would
+  // replace what was filled in earlier. Left out, they are no candidate.
+  function toPayload(s) {
+    const payload = { v: 1, entries: s.entries };
+    if (s.fortyAt || JSON.stringify(s.forty) !== BLANK_FORTY) payload.forty = s.forty;
+    if (s.schoolAt || s.school !== null) payload.school = s.school;
+    if (s.fortyAt) payload.fortyAt = s.fortyAt;
+    if (s.schoolAt) payload.schoolAt = s.schoolAt;
+    return payload;
+  }
+  const cleanPayload = p => toPayload(sanitize({ ...p, v: 1 }));
 
   const store = window.OP_STORE.open(KEY, sanitize);
   let state = store.load();
@@ -97,9 +125,29 @@
   function editForty(change) {
     const next = JSON.parse(JSON.stringify(state.forty));
     change(next);
-    commit({ ...state, forty: next });
+    // A tap on what is already chosen is no edit: stamped, a blank form would outrank the one filled in on the other phone.
+    if (JSON.stringify(next) === JSON.stringify(state.forty)) return;
+    commit({ ...state, forty: next, fortyAt: Date.now() });
+    changed();
   }
   const hasEntry = week => state.entries.some(e => e.week === week);
+
+  // The pairing is kept apart from the record, so it never ends up in the backup text. Once pairing ends, what is left is
+  // a config without a code that holds the sentence still to be shown.
+  function cleanPairing(raw) {
+    if (!isObj(raw) || raw.v !== 1) return null;
+    const notice = NOTICES.includes(raw.notice) ? raw.notice : '';
+    const code = typeof raw.code === 'string' ? Y.normalizeCode(raw.code) : null;
+    if (!code || !DEVICE_ID.test(raw.deviceId)) return notice ? { v: 1, notice } : null;
+    return {
+      v: 1, code, deviceId: raw.deviceId, created: raw.created === true, lastOk: stampOf(raw.lastOk) || null,
+      pending: raw.pending === true, notice, others: Number.isInteger(raw.others) && raw.others > 0 ? raw.others : 0,
+    };
+  }
+  const pairingStore = window.OP_STORE.open(SYNC_KEY, cleanPairing);
+  let pairing = SYNC_URL ? pairingStore.load() : null;
+  function keepPairing(next) { pairing = next; if (next) pairingStore.save(next); else pairingStore.clear(); }
+  function paired() { return Boolean(pairing && pairing.code); }
 
   // Plain text that survives a chat app: "OP1." followed by the base64 of the UTF-8 JSON state.
   function encodeBackup(value) {
@@ -267,7 +315,7 @@
   function saveDraft() {
     const d = ui.draft;
     if (!complete(d)) return;
-    const entry = { week: ui.week, sleep: d.sleep, asked: d.asked, together: d.together, upset: d.upset, outside: d.outside, signs: CK.OPTIONS.signs.filter(s => d.signs.includes(s)) };
+    const entry = { week: ui.week, sleep: d.sleep, asked: d.asked, together: d.together, upset: d.upset, outside: d.outside, signs: CK.OPTIONS.signs.filter(s => d.signs.includes(s)), updatedAt: Date.now() };
     commit({ ...state, entries: mergeEntries(state.entries, [entry]) });
     ui.open = false;
     ui.draft = null;
@@ -276,6 +324,7 @@
     renderWeek();
     const box = panels.week.querySelector('[data-testid="suggestion"]');
     if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); }
+    changed();
   }
 
   function checkinButton() {
@@ -336,7 +385,7 @@
     if (!s) return null;
     const needsHelp = result.rule === 'signs1' || result.rule === 'signs2';
     return el('section', { class: 'card stack', tabindex: '-1', 'data-testid': 'suggestion' },
-      ui.saved ? el('p', { class: 'saved', role: 'status', 'data-testid': 'checkin-saved', text: C.checkin.saved }) : null,
+      ui.saved ? el('p', { class: 'saved', role: 'status', 'data-testid': 'checkin-saved', text: paired() ? C.checkin.savedSynced : C.checkin.saved }) : null,
       el('p', { class: 'label', text: C.checkin.result }),
       el('h3', { text: s.title }),
       el('p', { text: s.body }),
@@ -403,10 +452,14 @@
     commit({
       ...state,
       entries: mergeEntries(state.entries, imported.entries),
+      // A stamp travels with the value it dates.
       forty: imported.forty,
+      fortyAt: imported.fortyAt,
       school: imported.school || state.school,
+      schoolAt: imported.school ? imported.schoolAt : state.schoolAt,
       tipDone: state.tipDone || imported.tipDone,
     });
+    restores += 1;
     ui.open = false;
     ui.draft = null;
     ui.saved = false;
@@ -414,6 +467,7 @@
     renderWeek();
     renderForty();
     renderGoals();
+    changed();
   }
 
   function backupCard() {
@@ -434,7 +488,7 @@
     }, B.copy);
     const restoreButton = el('button', { type: 'button', class: 'btn', 'data-testid': 'backup-restore', on: { click: () => restore(input, say) } }, B.restore);
     say(ui.backupMessage);
-    return el('section', { class: 'card stack' }, el('h2', { text: B.title }), el('p', { class: 'muted', text: B.note }), copyButton, input, restoreButton, message);
+    return el('section', { class: 'card stack' }, el('h2', { text: B.title }), el('p', { class: 'muted', text: paired() ? B.noteSynced : B.note }), copyButton, input, restoreButton, message);
   }
 
   function sourcesCard() {
@@ -443,6 +497,255 @@
       el('summary', { text: R.title }),
       el('ul', { class: 'plain' }, R.items.map(item => el('li', { class: 'src' },
         isHttps(item.url) ? el('a', { href: item.url, target: '_blank', rel: 'noopener', text: item.label }) : el('span', { text: item.label })))));
+  }
+
+  // What the sync card shows but does not keep.
+  const syncView = { syncing: false, stopping: false, error: '', unreadable: false, notice: '', joining: false, typed: '', showCode: false, countOutdated: false, confirmStop: false };
+  const stale = new Set();
+  let edits = 0; // changes made here, so that an answer knows whether it already misses one
+  let restores = 0;
+  let inFlight = null;
+  let again = false;
+  let lastAttempt = 0;
+
+  // Every change to the synced record goes up.
+  function changed() {
+    edits += 1;
+    if (!paired()) return;
+    keepPairing({ ...pairing, pending: true });
+    requestSync();
+  }
+
+  // One request at a time; whatever asks while one is on its way gets a single run after it.
+  function requestSync() {
+    if (!paired() || syncView.stopping) return;
+    if (inFlight) { again = true; return; }
+    inFlight = runSync().finally(() => {
+      inFlight = null;
+      if (!again) return;
+      again = false;
+      requestSync();
+    });
+  }
+
+  async function runSync() {
+    const used = pairing;
+    const editsSent = edits;
+    const restoresSent = restores;
+    lastAttempt = Date.now();
+    Object.assign(syncView, { syncing: true, error: '', unreadable: false });
+    drawSync();
+    let result;
+    try {
+      result = await Y.sync({ url: SYNC_URL, code: used.code, deviceId: used.deviceId, payload: toPayload(state), create: used.created || used.lastOk !== null, clean: cleanPayload });
+    } catch (_) {
+      result = { ok: false, error: 'failed' }; // only Web Crypto itself can throw here
+    }
+    syncView.syncing = false;
+    settle(result, editsSent, restoresSent);
+  }
+
+  function settle(result, editsSent, restoresSent) {
+    const { ok, error } = result;
+    if (error === 'deleted') unpair({ notice: 'stoppedByOther' });
+    else if (error === 'not_found') unpair({ error: 'notFound' });
+    else if (error === 'too_many_devices') unpair({ error: 'tooMany' });
+    else if (ok) {
+      keepPairing({ ...pairing, lastOk: Date.now(), pending: edits !== editsSent, others: result.others });
+      // Not by an answer that was asked for before a queued run.
+      if (!again) syncView.countOutdated = false;
+      syncView.unreadable = result.skipped > 0;
+      syncView.typed = '';
+      // A restore brings older stamps that the copy just sent would outvote, so the run it queued does the merging.
+      if (restores === restoresSent) apply(result.payload);
+    } else if (RETRY_LATER.includes(error) || NO_ROOM.includes(error)) {
+      keepPairing({ ...pairing, pending: true });
+      syncView.error = NO_ROOM.includes(error) ? 'full' : 'retry';
+    } else {
+      syncView.error = 'failed';
+    }
+    drawSync();
+  }
+
+  // Merged with what the phone holds now, not with what it sent, so a save made in the meantime is kept.
+  function apply(payload) {
+    const next = sanitize({ ...Y.merge(toPayload(state), payload), tipDone: state.tipDone });
+    if (JSON.stringify(toPayload(next)) === JSON.stringify(toPayload(state))) return;
+    commit(next);
+    for (const name of Object.keys(REDRAW)) redraw(name);
+  }
+
+  // Ends the pairing on this phone; the record stays.
+  function unpair({ notice = '', error = '' }) {
+    keepPairing(notice ? { v: 1, notice } : null);
+    Object.assign(syncView, { error, unreadable: false, showCode: false, confirmStop: false, joining: error === 'notFound' });
+    redraw('week');
+  }
+
+  // A tab that is being typed in is left alone until it is shown again, so no draft is lost and the focus stays put.
+  const waits = name => (name === 'week' ? ui.open : !panels[name].hidden && panels[name].contains(document.activeElement));
+  const REDRAW = { week: rerenderWeek, forty: renderForty, goals: renderGoals };
+  function redraw(name) {
+    if (waits(name)) { stale.add(name); return; }
+    stale.delete(name);
+    REDRAW[name]();
+  }
+
+  // A redraw replaces the button just tapped; the focus moves on to its successor, or back to a node that was carried over.
+  function keepingFocus(area, draw) {
+    const active = area.contains(document.activeElement) ? document.activeElement : null;
+    draw();
+    if (!active) return;
+    const next = active.isConnected ? active : panels.week.querySelector(`[data-testid="${active.dataset.testid}"]`);
+    next?.focus({ preventScroll: true });
+  }
+
+  // The week tab redrawn under the reader's eyes: what was pasted, opened or focused comes along.
+  function rerenderWeek() {
+    const part = id => panels.week.querySelector(`[data-testid="${id}"]`);
+    const pasted = part('backup-input').value;
+    const sourcesOpen = part('sources').open;
+    keepingFocus(panels.week, () => {
+      renderWeek();
+      part('backup-input').value = pasted;
+      part('sources').open = sourcesOpen;
+    });
+  }
+
+  // Only the card is replaced, so a change of status disturbs nothing else on the tab.
+  function drawSync() {
+    const old = panels.week.querySelector('[data-testid="sync-card"]');
+    if (old) keepingFocus(old, () => old.replaceWith(syncCard()));
+  }
+
+  function syncCard() {
+    if (!SYNC_URL) return null;
+    const L = C.sync;
+    return el('section', { class: 'card stack', 'data-testid': 'sync-card' }, el('h2', { text: L.title }), paired() ? pairedParts(L) : unpairedParts(L));
+  }
+
+  const syncButton = (testid, label, onClick, props) => el('button', { type: 'button', class: 'btn', 'data-testid': testid, on: { click: onClick }, ...props }, label);
+  const syncNote = (testid, text) => el('p', { class: 'notice', role: 'status', 'data-testid': testid, text });
+
+  function unpairedParts(L) {
+    // Said once: the stored copy goes as soon as the sentence is drawn, so the next visit does not repeat it.
+    if (pairing) {
+      syncView.notice = pairing.notice;
+      keepPairing(null);
+    }
+    return [
+      syncView.notice ? syncNote('sync-notice', L[syncView.notice]) : null,
+      el('p', { class: 'muted', text: L.offNote }),
+      el('p', { class: 'muted', text: L.onNote }),
+      isIOS() && !isStandalone()
+        ? el('div', { class: 'notice stack', 'data-testid': 'sync-home-first' }, el('p', { text: L.homeFirst }), el('ol', null, C.homeTip.ios.map(step => el('li', { text: step }))))
+        : null,
+      el('p', { text: L.createNote }),
+      el('div', { class: 'row' },
+        syncButton('sync-create', L.create, () => pairUp(Y.newCode(), true), { class: 'btn btn--primary' }),
+        syncButton('sync-join', L.join, openJoin, { 'aria-expanded': String(syncView.joining) })),
+      syncView.joining ? joinForm(L) : null,
+      syncView.error ? syncNote('sync-error', L[syncView.error]) : null,
+    ];
+  }
+
+  function openJoin() {
+    syncView.joining = true;
+    drawSync();
+    panels.week.querySelector('[data-testid="sync-code-input"]').focus();
+  }
+
+  function joinForm(L) {
+    const input = el('input', {
+      type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'data-testid': 'sync-code-input',
+      value: syncView.typed, on: { input: () => { syncView.typed = input.value; } },
+    });
+    return el('form', { class: 'stack', on: { submit: e => { e.preventDefault(); join(); } } },
+      el('label', { class: 'field' }, el('span', { text: L.codeLabel }), input),
+      el('button', { type: 'submit', class: 'btn btn--primary', 'data-testid': 'sync-start' }, L.start));
+  }
+
+  function join() {
+    const code = Y.normalizeCode(syncView.typed);
+    // The check character catches a typo here, so nothing is sent and no second family can start.
+    if (!code) { syncView.error = 'badCode'; drawSync(); return; }
+    pairUp(code, false);
+  }
+
+  function pairUp(code, created) {
+    keepPairing({ v: 1, code, deviceId: Y.newDeviceId(), created, lastOk: null, pending: true, notice: '', others: 0 });
+    Object.assign(syncView, { error: '', unreadable: false, notice: '', joining: false, showCode: created, countOutdated: false, confirmStop: false });
+    codeNode = null;
+    rerenderWeek();
+    requestSync();
+  }
+
+  const clockText = ms => { const d = new Date(ms); return `${dates(isoOf(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+  function pairedParts(L) {
+    const status = syncView.syncing ? L.syncing : pairing.lastOk ? fill(L.last, { time: clockText(pairing.lastOk) }) : L.never;
+    return [
+      el('p', { class: 'muted', text: L.onNote }),
+      el('p', { class: 'fact', role: 'status', 'data-testid': 'sync-status', text: status }),
+      // Two parents who each made a code stay alone for good; this sentence on both phones is the only sign of it.
+      // Not while the code is up, though: no other phone can be expected yet, and above the code it reads as a fault.
+      !syncView.showCode && !syncView.countOutdated && pairing.lastOk && pairing.others === 0 ? syncNote('sync-alone', L.alone) : null,
+      syncView.error ? syncNote('sync-error', L[syncView.error]) : null,
+      syncView.unreadable ? syncNote('sync-unreadable', L.unreadable) : null,
+      syncView.showCode ? codeBlock(L) : null,
+      el('div', { class: 'row' },
+        syncButton('sync-now', L.now, requestSync),
+        syncButton('sync-code-toggle', syncView.showCode ? L.hideCode : L.showCode, toggleCode, { 'aria-expanded': String(syncView.showCode) })),
+      syncView.confirmStop ? stopConfirm(L) : syncButton('sync-stop', L.stop, () => { syncView.confirmStop = true; drawSync(); }),
+    ];
+  }
+
+  // The same node goes into every redraw of the card, so "copied" and the hand-copy box outlive a sync that ends meanwhile.
+  let codeNode = null;
+  function codeBlock(L) {
+    const code = Y.formatCode(pairing.code);
+    codeNode ??= el('div', { class: 'stack' },
+      el('h3', { text: L.codeTitle }),
+      el('p', { class: 'code', 'data-testid': 'sync-code', text: code }),
+      el('p', { text: L.codeNote }),
+      el('p', { class: 'muted', text: L.codeKeep }),
+      copyBlock(L.copyCode, code, { button: 'sync-copy-code', status: 'sync-code-status' }));
+    return codeNode;
+  }
+
+  function toggleCode() {
+    syncView.showCode = !syncView.showCode;
+    // The other phone may have joined while the code was up, so "alone" waits for a fresh answer.
+    syncView.countOutdated = !syncView.showCode;
+    codeNode = null;
+    drawSync();
+    // The first phone stays open while its code is copied, and nothing else fires then: the count would stay as it was.
+    if (!syncView.showCode) requestSync();
+  }
+
+  function stopConfirm(L) {
+    const busy = { disabled: syncView.stopping };
+    return el('div', { class: 'stack' },
+      el('p', { text: L.stopNote }),
+      el('div', { class: 'row' },
+        syncButton('sync-stop-yes', L.stopYes, stopSync, busy),
+        syncButton('sync-stop-no', L.stopNo, () => { syncView.confirmStop = false; drawSync(); }, busy)));
+  }
+
+  async function stopSync() {
+    Object.assign(syncView, { stopping: true, error: '' });
+    again = false;
+    drawSync();
+    // A sync on its way lands first; answered after the delete, it would read as the other phone having stopped.
+    await inFlight;
+    if (paired()) {
+      let result;
+      try { result = await Y.remove({ url: SYNC_URL, code: pairing.code }); } catch (_) { result = { ok: false }; }
+      if (result.ok) unpair({ notice: 'stopped' });
+      else syncView.error = 'stopFailed';
+    }
+    syncView.stopping = false;
+    drawSync();
   }
 
   function renderWeek() {
@@ -456,6 +759,7 @@
       tipCard(),
       barsCard(now),
       partnerCard(result),
+      syncCard(),
       backupCard(),
       sourcesCard(),
     ]);
@@ -587,7 +891,7 @@
     const bands = ['safe', 'target', 'stretch'].map(b => el('div', { class: 'card stack', 'data-testid': `band-${b}`, 'data-band': b }, el('h3', { text: G.bands[b].name }), el('p', { text: G.bands[b].text })));
     const select = el('select', {
       'aria-label': G.pick, 'data-testid': 'school-select',
-      on: { change: () => { commit({ ...state, school: select.value || null }); showSchool(); } },
+      on: { change: () => { commit({ ...state, school: select.value || null, schoolAt: Date.now() }); changed(); showSchool(); } },
     }, el('option', { value: '', text: G.pick }), SCH.list.map(s => el('option', { value: s.id, text: s.name, selected: s.id === state.school })));
 
     function showSchool() {
@@ -680,6 +984,7 @@
       tabButtons[n].setAttribute('aria-selected', n === name ? 'true' : 'false');
       panels[n].hidden = n !== name;
     }
+    for (const n of [...stale]) redraw(n);
     // Goals depends on what was typed on the 40-point tab, so it is drawn again whenever it comes into view.
     if (name === 'goals') renderGoals();
     if (name === 'forty') placeSchool();
@@ -718,6 +1023,10 @@
   }
   document.addEventListener('visibilitychange', followTheDate);
   window.addEventListener('pageshow', followTheDate);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && paired() && (pairing.pending || Date.now() - lastAttempt > STALE_AFTER)) requestSync();
+  });
+  window.addEventListener('online', () => { if (paired() && pairing.pending) requestSync(); });
 
   document.title = C.title;
   build();
@@ -727,4 +1036,5 @@
   renderGoals();
   renderTimeline();
   showTab('week', false);
+  requestSync();
 })();

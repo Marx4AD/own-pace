@@ -14,6 +14,8 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 
 .label { color: var(--muted); font-weight: 600; }
 .fact { font-size: 1.1rem; }
+/* The family code is read off one phone and typed into another, so its groups have to be easy to compare. */
+.code { font-size: 1.25rem; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
 /* A tab name that has to wrap breaks in even halves, never a lone character on the second line. */
 .tabs button { text-wrap: balance; }
 .facts > * + * { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
