@@ -11,14 +11,15 @@
   const EXAM = '段考週';
 
   // The school is asked for her records in the first week, so that missing service hours can still fit into the winter break. The rules
-  // invitation (1/25) may be declined. Every `leave` is printed after the label 不要, so it starts with a verb, never 先 or 不.
+  // invitation comes in the 12/28 week, the week after the teacher message, and may be declined. Every `leave` is printed after the
+  // label 不要, so it starts with a verb, never 先 or 不.
   const weeks = [
     { start: '2026-12-21', end: '2026-12-27', phase: COUNT, todo: '把「不用考的分」裡的訊息傳給老師；數數自己念了她幾次', leave: '急著改變任何事' },
-    { start: '2026-12-28', end: '2027-01-03', phase: COUNT, todo: '再數一週；元旦假期一起過', leave: '提起成績' },
+    { start: '2026-12-28', end: '2027-01-03', phase: COUNT, todo: '元旦假期，把她那頁傳給她，請她訂幾條管我們的規則，不想就算了', leave: '拿會考催她' },
     { start: '2027-01-04', end: '2027-01-10', phase: SELF, todo: '課業的事，一週只在固定時段聊一次', leave: '天天追問功課' },
     { start: '2027-01-11', end: '2027-01-17', phase: SELF, todo: '段考週到 1/19，只顧宵夜和接送', leave: '追問考得怎樣' },
     { start: '2027-01-18', end: '2027-01-24', phase: SELF, todo: '1/21 起放寒假，宵夜和接送照舊', leave: '替她安排寒假' },
-    { start: '2027-01-25', end: '2027-01-31', phase: HOLIDAY, todo: '請她訂幾條管我們的規則，不想就算了', leave: '拿會考催她' },
+    { start: '2027-01-25', end: '2027-01-31', phase: HOLIDAY, todo: '對照她的卡片，看自己做到幾條；沒卡片就別再問', leave: '拿卡片跟她談條件' },
     { start: '2027-02-01', end: '2027-02-07', phase: HOLIDAY, todo: '2/6 是農曆初一，家人和朋友的時間都留著', leave: '在親戚面前談她的課業' },
     { start: '2027-02-08', end: '2027-02-14', phase: HOLIDAY, todo: '2/11 開學，宵夜和接送照舊', leave: '開學第一週就談成績' },
     { start: '2027-02-15', end: '2027-02-21', phase: SETTLE, todo: '補習回到家，先讓她安靜休息 20 分鐘', leave: '一進門就問東問西' },
@@ -45,10 +46,10 @@
 
   // Sorted by start, because nextDeadline() returns the first match. The 116 會考 (May 2027) belongs to the year above hers, so it is not listed.
   const milestones = [
+    { id: 'first-talk', start: '2026-12-28', end: '2027-01-03', title: '請她訂幾條管我們的規則', note: '她不想訂，就算了', certainty: 'plan' },
     { id: 'term-exam-jan', start: '2027-01-11', end: '2027-01-19', title: '第 3 次段考週', note: TERM_EXAM, certainty: 'official', src: 'C1' },
     { id: 'records', start: '2027-01-20', title: '向學校要到多元發展的紀錄', note: '12/21 那週就問，1/20 課程結束前拿到', certainty: 'plan', src: 'C1', deadline: true },
     { id: 'break', start: '2027-01-21', end: '2027-02-10', title: '寒假', note: '農曆初一是 2/6', certainty: 'official', src: 'C2' },
-    { id: 'first-talk', start: '2027-01-25', end: '2027-01-31', title: '請她訂幾條管我們的規則', note: '她不想訂，就算了', certainty: 'plan' },
     { id: 'school-start', start: '2027-02-11', title: '第二學期開學', certainty: 'official', src: 'C1' },
     { id: 'term-exam-mar', start: '2027-03-22', end: '2027-03-26', title: '段考週', note: TERM_EXAM, certainty: 'official', src: 'C1' },
     { id: 'term-exam-may', start: '2027-05-03', end: '2027-05-07', title: '段考週', note: TERM_EXAM, certainty: 'official', src: 'C1' },
